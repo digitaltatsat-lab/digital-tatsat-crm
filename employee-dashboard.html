@@ -1252,7 +1252,330 @@ loadAssignedLeads();
 
   })();
 </script>
+<!-- DIGITAL TATSAT WHATSAPP MODULE START -->
 
+<style>
+#dtWaButton {
+    position: fixed;
+    bottom: 25px;
+    right: 25px;
+    background: #128C4A;
+    color: white;
+    border: none;
+    padding: 15px 22px;
+    border-radius: 50px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    z-index: 9999;
+}
+
+#dtWaButton:hover {
+    background: #075E54;
+}
+
+#dtWaPanel {
+    width: min(450px, 92vw);
+    padding: 25px;
+    border: none;
+    border-radius: 16px;
+    background: white;
+    color: #102949;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+    box-sizing: border-box;
+}
+
+#dtWaPanel::backdrop {
+    background: rgba(0,0,0,0.5);
+}
+
+#dtWaPanel input,
+#dtWaPanel select,
+#dtWaPanel textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #d7dfea;
+    border-radius: 8px;
+    margin: 8px 0 15px;
+    font-size: 15px;
+    box-sizing: border-box;
+}
+
+#dtWaPanel textarea {
+    height: 200px;
+    resize: vertical;
+    line-height: 1.5;
+}
+
+.dt-wa-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.dt-wa-send {
+    background: #128C4A;
+    color: white;
+    border: none;
+    padding: 12px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.dt-wa-cancel {
+    background: #e8edf5;
+    color: #102949;
+    border: none;
+    padding: 12px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+</style>
+
+<button id="dtWaButton" type="button">
+    💬 WhatsApp
+</button>
+
+<dialog id="dtWaPanel">
+
+    <h2 style="color:#128C4A;">WhatsApp Preview</h2>
+
+    <label for="dtWaName">Customer Name</label>
+
+    <input
+        type="text"
+        id="dtWaName"
+        placeholder="Enter customer name"
+    >
+
+    <label for="dtWaPhone">Mobile Number</label>
+
+    <input
+        type="tel"
+        id="dtWaPhone"
+        placeholder="Enter 10-digit mobile number"
+    >
+
+    <label for="dtWaTemplate">Select Template</label>
+
+    <select id="dtWaTemplate">
+        <option value="intro">Company Introduction</option>
+        <option value="website">Website Development</option>
+        <option value="social">Social Media Marketing</option>
+        <option value="google">Google Business Profile</option>
+        <option value="seo">SEO Services</option>
+        <option value="followup">Follow-up</option>
+        <option value="payment">Payment Reminder</option>
+        <option value="custom">Custom Message</option>
+    </select>
+
+    <label for="dtWaMessage">Message Preview</label>
+
+    <textarea id="dtWaMessage"></textarea>
+
+    <div class="dt-wa-actions">
+
+        <button type="button"
+                class="dt-wa-cancel"
+                id="dtWaCancel">
+            Cancel
+        </button>
+
+        <button type="button"
+                class="dt-wa-send"
+                id="dtWaSend">
+            Open WhatsApp ↗
+        </button>
+
+    </div>
+
+</dialog>
+
+<script>
+(function () {
+
+    const get = id => document.getElementById(id);
+
+    const panel = get("dtWaPanel");
+
+    function updateMessage() {
+
+        const name =
+            get("dtWaName").value.trim() || "Sir/Madam";
+
+        const template = get("dtWaTemplate").value;
+
+        const messages = {
+
+            intro:
+`Hello ${name},
+
+Greetings from Digital TATSAT!
+
+We provide professional IT and Digital Marketing Solutions.
+
+✅ Website Development
+✅ Social Media Marketing
+✅ Google Business Profile
+✅ SEO Services
+✅ Google & Meta Ads
+
+May I share more details?
+
+Regards,
+Digital TATSAT`,
+
+            website:
+`Hello ${name},
+
+Are you looking for a professional website for your business?
+
+Our services include:
+
+✅ Mobile-Friendly Website
+✅ Professional Design
+✅ WhatsApp Integration
+✅ Contact Forms
+✅ SEO-Friendly Structure
+
+May I share our website samples and pricing?
+
+Regards,
+Digital TATSAT`,
+
+            social:
+`Hello ${name},
+
+Grow your business with Digital TATSAT!
+
+✅ Social Media Management
+✅ Creative Designing
+✅ Reels and Video Editing
+✅ Facebook & Instagram Marketing
+✅ Paid Advertising
+
+May I share our monthly packages?
+
+Regards,
+Digital TATSAT`,
+
+            google:
+`Hello ${name},
+
+Help your customers find your business on Google Search and Google Maps.
+
+We provide Google Business Profile setup, management and optimization services.
+
+May I share more details?
+
+Regards,
+Digital TATSAT`,
+
+            seo:
+`Hello ${name},
+
+Would you like to improve your website visibility on Google?
+
+We provide professional SEO services including keyword research, technical SEO and monthly reporting.
+
+May I share our SEO proposal?
+
+Regards,
+Digital TATSAT`,
+
+            followup:
+`Hello ${name},
+
+This is a gentle follow-up regarding our previous discussion.
+
+Please let me know a convenient time to connect.
+
+Regards,
+Digital TATSAT`,
+
+            payment:
+`Dear ${name},
+
+This is a gentle reminder regarding your pending payment.
+
+Kindly confirm the payment status at your convenience.
+
+If already paid, please ignore this message.
+
+Regards,
+Digital TATSAT`,
+
+            custom:
+`Hello ${name},
+
+`
+
+        };
+
+        get("dtWaMessage").value =
+            messages[template] || "";
+    }
+
+    get("dtWaButton").addEventListener("click", function () {
+
+        updateMessage();
+
+        panel.showModal();
+    });
+
+    get("dtWaTemplate").addEventListener(
+        "change",
+        updateMessage
+    );
+
+    get("dtWaName").addEventListener(
+        "input",
+        updateMessage
+    );
+
+    get("dtWaCancel").addEventListener("click", function () {
+
+        panel.close();
+    });
+
+    get("dtWaSend").addEventListener("click", function () {
+
+        let phone = get("dtWaPhone")
+            .value.trim()
+            .replace(/[\s()-]/g, "");
+
+        if (!/^(?:\+91|91|0)?[6-9]\d{9}$/.test(phone)) {
+
+            alert("Please enter a valid Indian mobile number.");
+            return;
+        }
+
+        phone = "91" + phone.slice(-10);
+
+        const message = get("dtWaMessage").value.trim();
+
+        if (!message) {
+
+            alert("Please enter a message.");
+            return;
+        }
+
+        const url =
+            "https://wa.me/" +
+            phone +
+            "?text=" +
+            encodeURIComponent(message);
+
+        window.open(url, "_blank", "noopener,noreferrer");
+
+    });
+
+})();
+</script>
+
+<!-- DIGITAL TATSAT WHATSAPP MODULE END -->
 </body>
 </html>
 </body>
