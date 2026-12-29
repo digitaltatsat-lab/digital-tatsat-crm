@@ -28,7 +28,7 @@ const LEAD_FIELDS = [
 "assigned_employee_id", 
 
   "id", "name", "phone", "email", "status",
-  "lead_source", "form_name", "company",
+  "lead_source", "form_name", "company", "location", "owner_name", "alternative_number",
   "assigned_to", "client_id",
   "next_follow_up"
 ].join(",");
@@ -377,13 +377,16 @@ function normalizeLead(input, options = {}) {
     throw new Error("Invalid lead information.");
   }
 
-  const name = cleanText(input.name, 150);
+  const owner = cleanText(input.owner_name, 150);
+  const location = cleanText(input.location, 200);
+  const alternative = cleanText(input.alternative_number, 20);
+  const contact = cleanText(input.name, 150);
   const phone = cleanText(input.phone, 20);
   const email = cleanText(input.email, 254)
     .toLowerCase();
   const company = cleanText(input.company, 200);
   const assignedTo = cleanText(
-    input.assigned_to, 150
+    input.assigned_to, 254
   );
   const formName = cleanText(
     input.form_name, 150
@@ -407,8 +410,10 @@ if (
 ) {
   throw new Error("Invalid follow-up date.");
 }
+  // Keep the legacy display field available to older dashboards.
+  const name = contact || owner || company.slice(0, 150);
   if (!name) {
-    throw new Error("Customer name is required.");
+    throw new Error("Company, owner or contact name is required.");
   }
 
   if (!phone && !email) {
@@ -441,6 +446,9 @@ if (
     phone: phone || null,
     email: email || null,
     company: company || null,
+    owner_name: owner || null,
+    location: location || null,
+    alternative_number: alternative || null,
     assigned_to: assignedTo || null,
     lead_source: source,
     form_name: formName || null,
@@ -1549,12 +1557,34 @@ app.get(
 // ADD LEAD - ADMIN ONLY
 // =====================================
 
+
+async function dtRoster(db) {
+  const {data,error}=await db.rpc('dt_lead_employee_options');
+  if(error || !Array.isArray(data)) throw Error('Employee directory unavailable');
+  return data;
+}
+function dtAssign(value, roster) {
+  const key=cleanText(value,254).toLowerCase();
+  if(!key || key==='unassigned' || key==='admin')
+    return {assigned_employee_id:null,assigned_to:key==='admin'?'Admin':null};
+  const matches=roster.filter(e=>e.email.toLowerCase()===key || e.id===key);
+  if(matches.length!==1) throw Error('Invalid assignee. Use a verified employee email.');
+  const emp=matches[0];
+  return {assigned_employee_id:emp.id,assigned_to:emp.label.slice(0,150)};
+}
+app.get('/api/admin/lead-employees',verifyAdmin,async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  try {return res.json({employees:await dtRoster(req.supabase)});}
+  catch {return res.status(503).json({error:'Employee list unavailable. Check assign.sql.'});}
+});
+
 app.post(
   "/api/leads",
   verifyAdmin,
   async (req, res) => {
     try {
       const lead = normalizeLead(req.body);
+      Object.assign(lead,dtAssign(lead.assigned_to,lead.assigned_to ? await dtRoster(req.supabase) : []));
 
       const duplicate = await findDuplicate(
         req.supabase,
@@ -1590,7 +1620,7 @@ app.post(
       );
 
       const validation =
-        /^(Invalid|Customer name|Phone number|Text exceeds)/
+        /^(Invalid|Company, owner|Employee directory|Customer name|Phone number|Text exceeds)/
           .test(error.message);
 
       return res.status(
@@ -1638,7 +1668,7 @@ app.patch(
 
 const allowed = [
   "name", "phone", "email",
-  "company", "assigned_to",
+  "company", "location", "owner_name", "alternative_number", "assigned_to",
   "status", "lead_source",
   "form_name",
   "next_follow_up"
@@ -1684,6 +1714,9 @@ const allowed = [
       for (const key of Object.keys(changes)) {
         update[key] = normalized[key];
       }
+      if (Object.prototype.hasOwnProperty.call(changes,'assigned_to')) {
+        Object.assign(update,dtAssign(changes.assigned_to,await dtRoster(req.supabase)));
+      }
 
       const { data, error } =
         await req.supabase
@@ -1709,7 +1742,7 @@ const allowed = [
       );
 
       const validation =
-        /^(Invalid|Customer name|Phone number|Text exceeds)/
+        /^(Invalid|Company, owner|Employee directory|Customer name|Phone number|Text exceeds)/
           .test(error.message);
 
       return res.status(
@@ -1752,6 +1785,11 @@ app.post(
       details: []
     };
 
+    let roster=[];
+    if(incoming.some(row=>row?.assigned_to)){
+      try {roster=await dtRoster(req.supabase);}
+      catch {return res.status(503).json({error:'Employee list unavailable. Check assign.sql.'});}
+    }
     const seenPhones = new Set();
     const seenEmails = new Set();
 
@@ -1765,6 +1803,7 @@ app.post(
 
       try {
         lead = normalizeLead(incoming[index]);
+        Object.assign(lead,dtAssign(lead.assigned_to,roster));
       } catch (error) {
         result.invalid++;
 
@@ -1968,7 +2007,7 @@ app.get(
       const { data, error } = await req.supabase
         .from(LEADS_TABLE)
         .select(
-          "id,name,company,phone,status,next_follow_up,assigned_employee_id"
+          "id,name,company,location,owner_name,phone,alternative_number,email,status,next_follow_up,assigned_employee_id"
         )
         .eq("assigned_employee_id", employeeId)
         .order("id", { ascending: false })
