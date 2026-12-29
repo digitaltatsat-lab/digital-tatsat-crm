@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -375,7 +374,7 @@ td {
     <div class="panel">
       <div class="flex">
         <div>
-          <h2>Lead Management V3</h2>
+          <h2>Lead Management V3</h2><p role="status" id="dtNotice"></p>
           <p class="sub">
             Customer enquiries, assignments and follow-ups.
           </p>
@@ -442,10 +441,13 @@ td {
           <thead>
             <tr>
               <th>ID</th>
-              <th>Name</th>
-              <th>Company</th>
-              <th>Phone</th>
-              <th>Email</th>
+              <th>Company Name</th>
+              <th>Location</th>
+              <th>Owner Name</th>
+              <th>Contact Number</th>
+              <th>Alternative Number</th>
+              <th>Email ID</th>
+              <th>Contact Name</th>
               <th>Source</th>
               <th>Campaign / Form</th>
               <th>Assigned To</th>
@@ -456,7 +458,7 @@ td {
           </thead>
           <tbody id="leadsBody">
             <tr>
-              <td colspan="11" class="empty">
+              <td colspan="14" class="empty">
                 Loading leads...
               </td>
             </tr>
@@ -711,28 +713,34 @@ td {
     <form id="leadForm">
       <div class="grid2">
         <div class="field">
-          <label>Name *</label>
-          <input class="input" id="leadName"
-            maxlength="150" required>
+          <label for="company">Company Name</label>
+          <input class="input" id="company" type="text" maxlength="200">
+        </div>
+        <div class="field">
+          <label for="leadLocation">Location</label>
+          <input class="input" id="leadLocation" type="text" maxlength="200">
+        </div>
+        <div class="field">
+          <label for="leadOwner">Owner Name</label>
+          <input class="input" id="leadOwner" type="text" maxlength="150">
+        </div>
+        <div class="field">
+          <label for="phone">Contact Number</label>
+          <input class="input" id="phone" type="tel" maxlength="20">
+        </div>
+        <div class="field">
+          <label for="leadAlt">Alternative Number</label>
+          <input class="input" id="leadAlt" type="tel" maxlength="20">
+        </div>
+        <div class="field">
+          <label for="email">Email ID</label>
+          <input class="input" id="email" type="email" maxlength="254">
+        </div>
+        <div class="field">
+          <label for="leadName">Contact Name (optional)</label>
+          <input class="input" id="leadName" type="text" maxlength="150">
         </div>
 
-        <div class="field">
-          <label>Company</label>
-          <input class="input" id="company"
-            maxlength="200">
-        </div>
-
-        <div class="field">
-          <label>Phone</label>
-          <input class="input" id="phone"
-            maxlength="20">
-        </div>
-
-        <div class="field">
-          <label>Email</label>
-          <input class="input" id="email"
-            type="email" maxlength="254">
-        </div>
 
         <div class="field">
           <label>Source</label>
@@ -821,28 +829,34 @@ td {
 
       <div class="grid2">
         <div class="field">
-          <label>Name *</label>
-          <input class="input" id="editName"
-            maxlength="150" required>
+          <label for="editCompany">Company Name</label>
+          <input class="input" id="editCompany" type="text" maxlength="200">
+        </div>
+        <div class="field">
+          <label for="editLocation">Location</label>
+          <input class="input" id="editLocation" type="text" maxlength="200">
+        </div>
+        <div class="field">
+          <label for="editOwner">Owner Name</label>
+          <input class="input" id="editOwner" type="text" maxlength="150">
+        </div>
+        <div class="field">
+          <label for="editPhone">Contact Number</label>
+          <input class="input" id="editPhone" type="tel" maxlength="20">
+        </div>
+        <div class="field">
+          <label for="editAlt">Alternative Number</label>
+          <input class="input" id="editAlt" type="tel" maxlength="20">
+        </div>
+        <div class="field">
+          <label for="editEmail">Email ID</label>
+          <input class="input" id="editEmail" type="email" maxlength="254">
+        </div>
+        <div class="field">
+          <label for="editName">Contact Name (optional)</label>
+          <input class="input" id="editName" type="text" maxlength="150">
         </div>
 
-        <div class="field">
-          <label>Company</label>
-          <input class="input" id="editCompany"
-            maxlength="200">
-        </div>
-
-        <div class="field">
-          <label>Phone</label>
-          <input class="input" id="editPhone"
-            maxlength="20">
-        </div>
-
-        <div class="field">
-          <label>Email</label>
-          <input class="input" id="editEmail"
-            type="email" maxlength="254">
-        </div>
 
         <div class="field">
           <label>Assigned To</label>
@@ -923,10 +937,12 @@ td {
     </div>
 
     <p class="sub">
-      Import up to 100 leads per batch.
+      Up to 100 rows. Enter an employee email in assigned_to, or select a default below for blank rows. Unknown emails are rejected.
     </p>
 
     <div class="field">
+      <label for="dtImport">Assign blank rows to</label>
+      <select class="input" id="dtImport"><option value="">Unassigned</option></select>
       <label>Choose CSV File</label>
       <input type="file" class="input"
         id="csvFile" accept=".csv,text/csv">
@@ -1012,12 +1028,37 @@ function closeModal(id) {
   $(id).classList.remove('open');
 }
 
+let dtEmployees=[];
+function dtOptions(select,keep=false){
+  select.replaceChildren();
+  if(keep) select.add(new Option('Keep current assignment','__keep'));
+  select.add(new Option('Unassigned',''));
+  select.add(new Option('Admin','Admin'));
+  for(const e of dtEmployees) select.add(new Option(e.label+' ('+e.email+')',e.id));
+}
+async function dtLoadEmployees(){
+  try{
+    const r=await fetch('/api/admin/lead-employees',{cache:'no-store'});
+    if(!r.ok) throw Error();
+    dtEmployees=(await r.json()).employees;
+    $('dtNotice').textContent=dtEmployees.length?'':'No eligible employees found.';
+  }catch{
+    dtEmployees=[];
+    $('dtNotice').textContent='Employee list unavailable. Check assign.sql and reload.';
+  }
+  for(const id of ['assigned','editAssigned','dtImport']){
+    const el=$(id),prev=el.value;
+    dtOptions(el,id==='editAssigned');
+    if([...el.options].some(o=>o.value===prev))el.value=prev;
+  }
+}
 function openAdd() {
   $('addMessage').textContent = '';
   openModal('addModal');
 }
 
 function openImport(source) {
+  $('dtImport').value='';
   $('importMessage').textContent = '';
   $('importSource').value = source || 'Manual';
   openModal('importModal');
@@ -1117,7 +1158,7 @@ function renderLeads() {
 
   const filtered=allLeads.filter(l=>{
     const text=[
-      l.id,l.name,l.company,l.phone,l.email,
+      l.id,l.company,l.location,l.owner_name,l.phone,l.alternative_number,l.email,l.name,
       l.lead_source,l.form_name,l.assigned_to,
       l.status,l.call_remarks
     ].join(' ').toLowerCase();
@@ -1135,7 +1176,7 @@ function renderLeads() {
   if(!filtered.length) {
     const tr=document.createElement('tr');
     const td=cell('No matching leads.');
-    td.colSpan=11;
+    td.colSpan=14;
     td.className='empty';
     tr.appendChild(td);
     body.appendChild(tr);
@@ -1146,7 +1187,7 @@ function renderLeads() {
     const tr=document.createElement('tr');
 
     [
-      l.id,l.name,l.company,l.phone,l.email,
+      l.id,l.company,l.location,l.owner_name,l.phone,l.alternative_number,l.email,l.name,
       l.lead_source||'Manual',
       l.form_name,l.assigned_to
     ].forEach(v=>tr.appendChild(cell(v)));
@@ -1252,6 +1293,7 @@ async function loadLeads() {
 function leadPayload(prefix) {
   const ids=prefix==='edit'
     ?{
+      location:'editLocation',owner:'editOwner',alt:'editAlt',
       name:'editName',company:'editCompany',
       phone:'editPhone',email:'editEmail',
       source:'editSource',assigned:'editAssigned',
@@ -1259,6 +1301,7 @@ function leadPayload(prefix) {
       remarks:'editRemarks',followup:'editFollowUp'
     }
     :{
+      location:'leadLocation',owner:'leadOwner',alt:'leadAlt',
       name:'leadName',company:'company',
       phone:'phone',email:'email',
       source:'leadSource',assigned:'assigned',
@@ -1267,6 +1310,9 @@ function leadPayload(prefix) {
     };
 
   return {
+    location:$(ids.location).value.trim(),
+    owner_name:$(ids.owner).value.trim(),
+    alternative_number:$(ids.alt).value.trim(),
     name:$(ids.name).value.trim(),
     company:$(ids.company).value.trim(),
     phone:$(ids.phone).value.trim(),
@@ -1338,6 +1384,9 @@ function openEdit(id) {
   if(!lead) return;
 
   $('editId').value=lead.id;
+  $('editLocation').value=lead.location||'';
+  $('editOwner').value=lead.owner_name||'';
+  $('editAlt').value=lead.alternative_number||'';
   $('editName').value=lead.name||'';
   $('editCompany').value=lead.company||'';
   $('editPhone').value=lead.phone||'';
@@ -1352,14 +1401,10 @@ function openEdit(id) {
     :'';
 
   const assigned=$('editAssigned');
-  const value=lead.assigned_to||'';
-
-  if(value&&!Array.from(assigned.options)
-    .some(o=>o.value===value)) {
-    assigned.add(new Option(value,value));
-  }
-
-  assigned.value=value;
+  dtOptions(assigned,true);
+  const current=dtEmployees.find(e=>e.id===lead.assigned_employee_id);
+  assigned.options[0].textContent='Keep current: '+(current?.email||lead.assigned_to||lead.assigned_employee_id||'Unassigned');
+  assigned.value='__keep';
 
   $('editMessage').textContent='';
   openModal('editModal');
@@ -1370,6 +1415,7 @@ $('editForm').addEventListener('submit',async e=>{
 
   const id=$('editId').value;
   const payload=leadPayload('edit');
+  if(payload.assigned_to==='__keep')delete payload.assigned_to;
 
   if(!payload.phone&&!payload.email) {
     message('editMessage','Phone or email required',true);
@@ -1416,12 +1462,7 @@ $('editForm').addEventListener('submit',async e=>{
 // CSV TEMPLATE
 
 function downloadTemplate() {
-  const csv=
-    'name,company,phone,email,lead_source,form_name,'+
-    'assigned_to,status,call_remarks,next_follow_up\r\n'+
-    'Sample Lead,Sample Company,9876543210,,Meta Ads,'+
-    'October Campaign,Admin,New,,';
-
+  const csv='company,location,owner_name,phone,alternative_number,email,name,lead_source,form_name,assigned_to,status,call_remarks,next_follow_up\r\n';
   const blob=new Blob(['\uFEFF'+csv],{
     type:'text/csv;charset=utf-8'
   });
@@ -1512,8 +1553,10 @@ async function importCSV() {
 
     const aliases={
       name:['name','full_name'],
-      phone:['phone','phone_number','mobile'],
-      email:['email','email_address'],
+      location:['location'],owner_name:['owner_name'],
+      alternative_number:['alternative_number','alternate_number'],
+      phone:['contact_number','phone','phone_number','mobile'],
+      email:['email_id','email','email_address'],
       company:['company','company_name'],
       lead_source:['lead_source'],
       form_name:['form_name','campaign_name'],
@@ -1531,11 +1574,14 @@ async function importCSV() {
       return '';
     }
 
-    if(!aliases.name.some(a=>headers.includes(a))) {
-      throw Error('CSV requires name or full_name column');
+    if(![...aliases.name,...aliases.company,...aliases.owner_name].some(a=>headers.includes(a))) {
+      throw Error('CSV needs company, owner_name or name');
     }
 
     const leads=rows.slice(1).map(row=>({
+      location:get(row,'location'),
+      owner_name:get(row,'owner_name'),
+      alternative_number:get(row,'alternative_number'),
       name:get(row,'name'),
       phone:get(row,'phone'),
       email:get(row,'email'),
@@ -1544,7 +1590,7 @@ async function importCSV() {
         $('importSource').value,
       form_name:get(row,'form_name')||
         $('importCampaign').value.trim(),
-      assigned_to:get(row,'assigned_to'),
+      assigned_to:get(row,'assigned_to')||$('dtImport').value,
       status:get(row,'status')||'New',
       call_remarks:get(row,'call_remarks'),
       next_follow_up:get(row,'next_follow_up')
@@ -1573,7 +1619,7 @@ async function importCSV() {
       'Imported: '+result.imported+'\n'+
       'Duplicates: '+result.duplicates+'\n'+
       'Invalid: '+result.invalid+'\n'+
-      'Failed: '+result.failed
+      'Failed: '+result.failed+' '+(result.details||[]).filter(d=>d.reason).slice(0,5).map(d=>'Row '+d.row+': '+d.reason).join(' | ')
     );
 
     await loadLeads();
@@ -1964,8 +2010,8 @@ function renderMonitoringSessions(employees) {
    END EMPLOYEE MONITORING
    ========================================== */
 
+dtLoadEmployees();
 loadLeads();
 </script>
 </body>
 </html>  
-
