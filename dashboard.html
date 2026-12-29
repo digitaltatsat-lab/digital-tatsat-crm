@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -436,11 +437,20 @@ td {
 </select>
       </div>
 
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#eef4ff;padding:14px;border-radius:10px;margin:14px 0">
+        <strong>Bulk Assign</strong>
+        <select id="dtView" onchange="renderLeads()" aria-label="Assignment filter"><option value="">All leads</option><option value="open">Unassigned · open</option><option value="taken">Assigned leads</option></select>
+        <label><input type="checkbox" id="dtAll"> Select all eligible</label>
+        <span id="dtCount"></span>
+        <select id="dtTarget" aria-label="Assign to" style="max-width:100%"><option value="">Choose employee</option></select>
+        <button class="btn blue" id="dtGo" disabled>Assign selected</button>
+        <div style="width:100%;font-size:13px" id="dtResult" role="status">Select open, unassigned leads. Use Edit to transfer an assigned lead.</div>
+      </div>
       <div class="tablewrap">
         <table>
           <thead>
             <tr>
-              <th>ID</th>
+              <th>Select</th><th>ID</th><th>Action</th><th>Assigned To</th>
               <th>Company Name</th>
               <th>Location</th>
               <th>Owner Name</th>
@@ -450,15 +460,13 @@ td {
               <th>Contact Name</th>
               <th>Source</th>
               <th>Campaign / Form</th>
-              <th>Assigned To</th>
               <th>Status</th>
               <th>Next Follow-up</th>
-              <th>Action</th>
             </tr>
           </thead>
           <tbody id="leadsBody">
             <tr>
-              <td colspan="14" class="empty">
+              <td colspan="15" class="empty">
                 Loading leads...
               </td>
             </tr>
@@ -1046,6 +1054,11 @@ async function dtLoadEmployees(){
     dtEmployees=[];
     $('dtNotice').textContent='Employee list unavailable. Check assign.sql and reload.';
   }
+  const target=$('dtTarget');
+  target.replaceChildren(new Option('Choose employee',''));
+  if(dtEmployees.length)target.add(new Option('Split equally · all '+dtEmployees.length+' employees','all'));
+  for(const e of dtEmployees)target.add(new Option(e.label+' ('+e.email+')',e.id));
+  renderLeads();
   for(const id of ['assigned','editAssigned','dtImport']){
     const el=$(id),prev=el.value;
     dtOptions(el,id==='editAssigned');
@@ -1150,6 +1163,39 @@ function updateCampaigns() {
 }
 
 
+
+let dtBusy=false;
+function dtFree(l){
+  return l.assigned_employee_id==null && ['', 'unassigned'].includes(String(l.assigned_to||'').toLowerCase());
+}
+function dtEligible(l){
+  return dtFree(l)&&['','new','in progress','follow-up'].includes(String(l.status||'').toLowerCase());
+}
+function dtBoxes(){return Array.from(document.querySelectorAll('#leadsBody .dtPick:not(:disabled)'))}
+function dtCountPicks(){
+  const boxes=dtBoxes(), n=boxes.filter(b=>b.checked).length;
+  $('dtCount').textContent=n+' / '+boxes.length+' selected';
+  $('dtAll').checked=n>0&&n===boxes.length;
+  $('dtAll').indeterminate=n>0&&n<boxes.length;
+  $('dtGo').disabled=dtBusy||!n||!$('dtTarget').value;
+}
+$('dtAll').onchange=()=>{for(const b of dtBoxes())b.checked=$('dtAll').checked;dtCountPicks()};
+$('dtTarget').onchange=dtCountPicks;
+$('dtGo').onclick=async()=>{
+  const ids=dtBoxes().filter(b=>b.checked).map(b=>b.value);
+  const target=$('dtTarget').value;
+  const team=dtEmployees.filter(e=>target==='all'||target===e.id);
+  if(dtBusy||!ids.length||!team.length)return;
+  const preview=team.map((e,i)=>e.email+'  —  '+(Math.floor(ids.length/team.length)+(i<ids.length%team.length?1:0))).join('\n');
+  if(!confirm('Assign '+ids.length+' leads?\n\n'+preview+'\n\nAlready assigned or closed leads will be skipped.'))return;
+  dtBusy=true;dtCountPicks();$('dtResult').textContent='Assigning…';
+  try{
+    const r=await fetch('/api/admin/bulk-assign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,employees:team.map(e=>e.id)})});
+    const x=await r.json();
+    $('dtResult').textContent=r.ok?'Assigned: '+x.saved+' · Skipped: '+x.skipped:x.error||'Assignment failed.';
+  }catch{$('dtResult').textContent='Unable to confirm. Check the refreshed list before retrying.'}
+  finally{await loadLeads();dtBusy=false;dtCountPicks()}
+};
 function renderLeads() {
   const search=$('search').value.toLowerCase();
   const source=$('sourceFilter').value;
@@ -1163,6 +1209,8 @@ function renderLeads() {
       l.status,l.call_remarks
     ].join(' ').toLowerCase();
 
+    if($('dtView').value==='open'&&!dtEligible(l))return false;
+    if($('dtView').value==='taken'&&dtFree(l))return false;
     return text.includes(search) &&
       (!source||(l.lead_source||'Manual')===source) &&
       (!campaign||l.form_name===campaign) &&
@@ -1172,11 +1220,12 @@ function renderLeads() {
 
   const body=$('leadsBody');
   body.replaceChildren();
+  dtCountPicks();
 
   if(!filtered.length) {
     const tr=document.createElement('tr');
     const td=cell('No matching leads.');
-    td.colSpan=14;
+    td.colSpan=15;
     td.className='empty';
     tr.appendChild(td);
     body.appendChild(tr);
@@ -1189,7 +1238,7 @@ function renderLeads() {
     [
       l.id,l.company,l.location,l.owner_name,l.phone,l.alternative_number,l.email,l.name,
       l.lead_source||'Manual',
-      l.form_name,l.assigned_to
+      l.form_name
     ].forEach(v=>tr.appendChild(cell(v)));
 
     const statusTd=document.createElement('td');
@@ -1212,10 +1261,18 @@ function renderLeads() {
     btn.textContent='Edit';
     btn.onclick=()=>openEdit(l.id);
     action.appendChild(btn);
-    tr.appendChild(action);
-
+    const pick=document.createElement('input');
+    pick.type='checkbox';pick.className='dtPick';pick.value=String(l.id);
+    pick.disabled=!dtEligible(l);pick.onchange=dtCountPicks;
+    pick.setAttribute('aria-label','Select lead '+l.id);
+    const pickCell=document.createElement('td');pickCell.appendChild(pick);
+    const emp=dtEmployees.find(e=>e.id===l.assigned_employee_id);
+    tr.insertBefore(action,tr.children[1]);
+    tr.insertBefore(cell(emp?.label||l.assigned_to||(dtFree(l)?'Unassigned':'Assigned')),tr.children[2]);
+    tr.prepend(pickCell);
     body.appendChild(tr);
   });
+  dtCountPicks();
 }
 
 function renderMeta() {
