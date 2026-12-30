@@ -292,11 +292,43 @@ function followUp(c) {
   return c.next_follow_up + (c.follow_up_time ? " " + c.follow_up_time : "");
 }
 
+let directory = new Map();
+
+async function loadEmployeeNames() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500);
+  try {
+    const response = await fetch("/api/admin/lead-employees", {
+      credentials:"same-origin", cache:"no-store", signal:controller.signal
+    });
+    if (!response.ok) throw Error("Directory unavailable");
+    const data = await response.json();
+    if (!Array.isArray(data.employees)) throw Error("Invalid directory");
+    const names = new Map();
+    for (const e of data.employees) {
+      const id = e?.id || e?.employee_id || e?.user_id;
+      const name = employeeName(e);
+      if (id && name) names.set(String(id),name);
+    }
+    directory = names;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function employeeName(e) {
+  return [e?.full_name,e?.display_name,e?.name,e?.label,e?.email]
+    .find(v => typeof v === "string" && v.trim())?.trim();
+}
+
 function employeeLabel(id) {
-  const employee = employees.find(e =>
+  if (!id) return "—";
+  return directory.get(String(id)) || employeeName(employees.find(e =>
     String(e.id || e.employee_id || e.user_id) === String(id)
-  );
-  return employee?.name || employee?.label || ("Employee " + String(id || "").slice(0,8));
+  )) || ("Employee " + String(id).slice(0,8));
 }
 
 function leadById(id) {
@@ -308,7 +340,7 @@ function populateSelect(id, items, label) {
   const previous = select.value;
   select.replaceChildren(new Option(label,""));
   [...new Set(items.filter(Boolean).map(String))].sort().forEach(item =>
-    select.add(new Option(item,item))
+    select.add(new Option(["callEmployee","assignedEmployee"].includes(id) ? employeeLabel(item) : item,item))
   );
   if ([...select.options].some(o => o.value === previous)) select.value = previous;
 }
@@ -469,11 +501,13 @@ async function loadCalls() {
     if (!response.ok || result.success !== true)
       throw Error(result.error || "Unable to load calls");
 
+    const namesLoaded = await loadEmployeeNames();
     callLogs = Array.isArray(result.calls) ? result.calls : [];
     populateSelect("callEmployee",callLogs.map(c => c.employee_id),"All Employees");
     populateSelect("callDisposition",callLogs.map(c => c.disposition),"All Dispositions");
     populateSelect("callService",callLogs.map(c => c.service_category),"All Services");
     $("statusMessage").textContent = "Connected · "+callLogs.length+" saved call log(s) loaded";
+    if (!namesLoaded) $("statusMessage").textContent += " · Employee directory unavailable";
     renderCalls();
   } catch (error) {
     $("statusMessage").textContent = "Call API error: "+error.message;
@@ -570,6 +604,7 @@ async function loadAssigned() {
     assignedLeads = Array.isArray(result.leads) ? result.leads : [];
     employees = Array.isArray(result.employees) ? result.employees : [];
     assignedLoaded = true;
+    populateSelect("callEmployee",callLogs.map(c => c.employee_id),"All Employees");
 
     populateSelect("assignedEmployee",assignedLeads.map(assignedId),"All Employees");
     populateSelect("assignedStatus",assignedLeads.map(l => l.status),"All Lead Statuses");
